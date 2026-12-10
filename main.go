@@ -40,6 +40,7 @@ type proxyPair struct {
 
 type globalState struct {
 	lastServe atomic.Int64
+	active    atomic.Int64
 	readyPods atomic.Int32
 	replicas  atomic.Int32
 	inOutPort map[int]string
@@ -47,7 +48,7 @@ type globalState struct {
 	group     string
 	name      string
 
-	client *clientset.Clientset
+	client clientset.Interface
 
 	servers []tcpserver.Server
 }
@@ -116,6 +117,11 @@ func (state *globalState) connectionHandler(clientConn *net.TCPConn, err error) 
 		return
 	}
 	defer clientConn.Close()
+	state.active.Add(1)
+	defer func() {
+		state.touch()
+		state.active.Add(-1)
+	}()
 
 	localPort, err := addrToPort(clientConn.LocalAddr().String())
 	if err != nil {
@@ -216,7 +222,7 @@ func (state *globalState) watch() {
 					return
 				}
 				if *sts.Spec.Replicas != state.replicas.Load() {
-					slog.Info("Scale event - target", "old", state.readyPods.Load(), "new", *sts.Spec.Replicas)
+					slog.Info("Scale event - target", "old", state.replicas.Load(), "new", *sts.Spec.Replicas)
 					state.replicas.Store(*sts.Spec.Replicas)
 				}
 				if sts.Status.ReadyReplicas != state.readyPods.Load() {
@@ -235,8 +241,8 @@ func (state *globalState) watch() {
 			slog.Error(err.Error())
 			return
 		}
-		state.readyPods.Store(*deploy.Spec.Replicas)
-		state.replicas.Store(deploy.Status.Replicas)
+		state.readyPods.Store(deploy.Status.ReadyReplicas)
+		state.replicas.Store(*deploy.Spec.Replicas)
 
 		watcher, err := deploymentClient.Watch(context.TODO(), listOptions)
 		if err != nil {
@@ -257,7 +263,7 @@ func (state *globalState) watch() {
 					return
 				}
 				if *deploy.Spec.Replicas != state.replicas.Load() {
-					slog.Info("Scale event - target", "old", state.readyPods.Load(), "new", *deploy.Spec.Replicas)
+					slog.Info("Scale event - target", "old", state.replicas.Load(), "new", *deploy.Spec.Replicas)
 					state.replicas.Store(*deploy.Spec.Replicas)
 				}
 				if deploy.Status.ReadyReplicas != state.readyPods.Load() {
@@ -279,7 +285,7 @@ func (state *globalState) podsScaler(timeout time.Duration, replicas int32) {
 		now := time.Now().Unix()
 		timeoutSec := int64(timeout.Seconds())
 		lastAccess := state.lastServe.Load()
-		if (lastAccess + timeoutSec) < now {
+		if state.active.Load() == 0 && (lastAccess+timeoutSec) < now {
 			state.updateScale(0)
 		} else {
 			state.updateScale(replicas)
