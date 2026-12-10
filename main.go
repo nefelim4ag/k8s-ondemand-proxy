@@ -397,7 +397,31 @@ func main() {
 	state.group = resourceArgs[0]
 	state.name = resourceArgs[1]
 
-	state.touch()
+	var currentReplicas int32
+	switch state.group {
+	case "statefulset", "sts":
+		sts, err := client.AppsV1().StatefulSets(state.namespace).Get(context.TODO(), state.name, metav1.GetOptions{})
+		if err != nil {
+			slog.Error(err.Error())
+			os.Exit(1)
+		}
+		currentReplicas = *sts.Spec.Replicas
+	case "deployment", "deploy":
+		deploy, err := client.AppsV1().Deployments(state.namespace).Get(context.TODO(), state.name, metav1.GetOptions{})
+		if err != nil {
+			slog.Error(err.Error())
+			os.Exit(1)
+		}
+		currentReplicas = *deploy.Spec.Replicas
+	default:
+		slog.Error("Api group not supported", "api", state.group)
+		os.Exit(1)
+	}
+	state.replicas.Store(currentReplicas)
+	if currentReplicas > 0 {
+		state.touch()
+	}
+
 	go state.podsScaler(c.IdleTimeout, int32(c.Replicas))
 	go state.statusWatcher()
 
