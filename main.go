@@ -206,6 +206,7 @@ func (state *globalState) watch() {
 		watcher, err := statefulSetClient.Watch(context.TODO(), listOptions)
 		if err != nil {
 			slog.Error(err.Error())
+			return
 		}
 		wch := watcher.ResultChan()
 		defer watcher.Stop()
@@ -247,6 +248,7 @@ func (state *globalState) watch() {
 		watcher, err := deploymentClient.Watch(context.TODO(), listOptions)
 		if err != nil {
 			slog.Error(err.Error())
+			return
 		}
 		wch := watcher.ResultChan()
 		defer watcher.Stop()
