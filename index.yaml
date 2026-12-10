@@ -2,6 +2,17 @@ apiVersion: v1
 entries:
   k8s-ondemand-proxy:
   - apiVersion: v2
+    appVersion: 0.0.3
+    created: "2026-12-10T23:04:58.112363692Z"
+    description: Proxy server which will scale up app on activity and down when no
+      requests
+    digest: ff5644c98bd12c8239262d24eca1b658bcd0d4736dd89bfdd19ac0275be0d1c1
+    name: k8s-ondemand-proxy
+    type: application
+    urls:
+    - https://github.com/nefelim4ag/k8s-ondemand-proxy/releases/download/k8s-ondemand-proxy-0.0.7/k8s-ondemand-proxy-0.0.7.tgz
+    version: 0.0.7
+  - apiVersion: v2
     appVersion: 0.0.2
     created: "2023-10-01T13:34:44.855458224Z"
     description: Proxy server which will scale up app on activity and down when no
@@ -34,4 +45,4 @@ entries:
     urls:
     - https://github.com/nefelim4ag/k8s-ondemand-proxy/releases/download/k8s-ondemand-proxy-0.0.4/k8s-ondemand-proxy-0.0.4.tgz
     version: 0.0.4
-generated: "2023-10-01T13:34:44.855481224Z"
+generated: "2026-12-10T23:04:58.112372857Z"
