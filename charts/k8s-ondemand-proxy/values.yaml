@@ -112,12 +112,8 @@ startupProbe:
 terminationGracePeriodSeconds: 30
 lifecycle:
   preStop:
-    exec:
-      ## sleep is hacky solution to allow traffic drain on termination
-      command:
-        - sh
-        - -c
-        - "sleep 15; kill 1"
+    sleep:
+      seconds: 15
 
 minReadySeconds: 10
 

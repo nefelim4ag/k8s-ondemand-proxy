@@ -8,7 +8,7 @@ metadata:
   {{- toYaml . | nindent 4 }}
   {{- end }}
 spec:
-{{- if .Values.hpa.enabled }}
+{{- if not .Values.hpa.enabled }}
   replicas: {{ .Values.deployment.replicas }}
 {{- end }}
   minReadySeconds: {{ .Values.minReadySeconds }}
