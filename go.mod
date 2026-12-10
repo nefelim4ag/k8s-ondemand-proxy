@@ -1,6 +1,6 @@
 module nefelim4ag/k8s-ondemand-proxy
 
-go 1.21.1
+go 1.27.0
 
 require (
 	gopkg.in/yaml.v3 v3.0.1
