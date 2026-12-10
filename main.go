@@ -289,7 +289,7 @@ func (state *globalState) podsScaler(timeout time.Duration, replicas int32) {
 		lastAccess := state.lastServe.Load()
 		if state.active.Load() == 0 && (lastAccess+timeoutSec) < now {
 			state.updateScale(0)
-		} else {
+		} else if state.replicas.Load() == 0 {
 			state.updateScale(replicas)
 		}
 	}
