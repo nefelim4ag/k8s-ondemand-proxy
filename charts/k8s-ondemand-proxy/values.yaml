@@ -1,6 +1,6 @@
 image:
   repository: ghcr.io/nefelim4ag/k8s-ondemand-proxy
-  tag: 0.0.3
+  tag: 0.0.4
   pullPolicy: IfNotPresent
   imagePullSecrets: []
 
@@ -70,9 +70,11 @@ config:
   replicas: 1
   idle-timeout: 15m
   resource: statefulset/app
+  # wait-page-template: /etc/config/waitpage.html # Custom page path
   proxy:
   - local: ":1001"
     remote: "app.namespace.svc.cluster.local:1001"
+    # wait-page: true # Return a browser page with auto refresh
 
 hostNetwork: false
 
