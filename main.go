@@ -1,9 +1,16 @@
 package main
 
 import (
+	"bufio"
+	"bytes"
 	"context"
+	_ "embed"
 	"flag"
+	"fmt"
+	"html/template"
+	"io"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"strconv"
@@ -26,24 +33,31 @@ import (
 )
 
 type config struct {
-	Namespace   string        `yaml:"namespace"`
-	Replicas    int           `yaml:"replicas"`
-	Resource    string        `yaml:"resource"`
-	IdleTimeout time.Duration `yaml:"idle-timeout"`
-	Proxy       []proxyPair   `yaml:"proxy"`
+	Namespace        string        `yaml:"namespace"`
+	Replicas         int           `yaml:"replicas"`
+	Resource         string        `yaml:"resource"`
+	IdleTimeout      time.Duration `yaml:"idle-timeout"`
+	WaitPageTemplate string        `yaml:"wait-page-template"`
+	Proxy            []proxyPair   `yaml:"proxy"`
 }
 
 type proxyPair struct {
-	Local  string `yaml:"local"`
-	Remote string `yaml:"remote"`
+	Local    string `yaml:"local"`
+	Remote   string `yaml:"remote"`
+	WaitPage bool   `yaml:"wait-page"`
 }
+
+//go:embed waitpage.html
+var defaultWaitPage string
 
 type globalState struct {
 	lastServe atomic.Int64
 	active    atomic.Int64
 	readyPods atomic.Int32
 	replicas  atomic.Int32
-	inOutPort map[int]string
+	scaledUp  atomic.Int64
+	inOutPort map[int]proxyPair
+	waitPage  *template.Template
 	namespace string
 	group     string
 	name      string
@@ -128,7 +142,32 @@ func (state *globalState) connectionHandler(clientConn *net.TCPConn, err error) 
 		slog.Error(err.Error())
 		return
 	}
-	upstreamRawAddr := state.inOutPort[int(localPort)]
+	upstream := state.inOutPort[int(localPort)]
+
+	// Browsers get a self-refreshing page instead of hanging until the pod is ready
+	var head bytes.Buffer
+	if upstream.WaitPage && state.readyPods.Load() == 0 {
+		req, err := http.ReadRequest(bufio.NewReader(io.TeeReader(clientConn, &head)))
+		if err == nil && req.Header.Get("Sec-Fetch-Mode") == "navigate" && req.Header.Get("Sec-Fetch-Dest") == "document" {
+			var started int64
+			if t := state.scaledUp.Load(); t > 0 {
+				started = time.Now().Unix() - t
+			}
+			var body bytes.Buffer
+			err := state.waitPage.Execute(&body, map[string]any{
+				"Started":  started,
+				"Ready":    state.readyPods.Load(),
+				"Replicas": state.replicas.Load(),
+			})
+			if err != nil {
+				slog.Error(err.Error())
+				return
+			}
+			fmt.Fprintf(clientConn, "HTTP/1.1 503 Service Unavailable\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: %d\r\nRetry-After: 5\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n", body.Len())
+			clientConn.Write(body.Bytes())
+			return
+		}
+	}
 
 	state.touch()
 	// Must be some sort of locking, or sync.Cond, but I'm too lazy.
@@ -143,7 +182,7 @@ func (state *globalState) connectionHandler(clientConn *net.TCPConn, err error) 
 	for t := time.Now(); t.Before(deadline); t = time.Now() {
 		state.touch()
 		// DNS can & will change sometimes, so resolve it each time
-		conn, err := net.DialTimeout("tcp", upstreamRawAddr, time.Second * time.Duration(10))
+		conn, err := net.DialTimeout("tcp", upstream.Remote, time.Second * time.Duration(10))
 		if err == nil {
 			serverConn = conn.(*net.TCPConn)
 			break
@@ -167,6 +206,10 @@ func (state *globalState) connectionHandler(clientConn *net.TCPConn, err error) 
 		return
 	}
 
+	if _, err := serverConn.Write(head.Bytes()); err != nil {
+		serverConn.Close()
+		return
+	}
 	serverConn.SetKeepAlive(true)
 	slog.Info("Handle connection", "client", clientConn.RemoteAddr().String(), "server", serverConn.RemoteAddr().String())
 
@@ -332,6 +375,12 @@ func (state *globalState) updateScale(replicas int32) {
 		}
 	default:
 		slog.Error("Api group not supported", "api", state.group)
+		return
+	}
+	if replicas > 0 {
+		state.scaledUp.Store(time.Now().Unix())
+	} else {
+		state.scaledUp.Store(0)
 	}
 }
 
@@ -386,7 +435,22 @@ func main() {
 		client:    client,
 		namespace: c.Namespace,
 	}
-	state.inOutPort = make(map[int]string, len(c.Proxy))
+	state.inOutPort = make(map[int]proxyPair, len(c.Proxy))
+
+	waitPage := defaultWaitPage
+	if c.WaitPageTemplate != "" {
+		b, err := os.ReadFile(c.WaitPageTemplate)
+		if err != nil {
+			slog.Error(err.Error())
+			os.Exit(1)
+		}
+		waitPage = string(b)
+	}
+	state.waitPage, err = template.New("wait-page").Parse(waitPage)
+	if err != nil {
+		slog.Error(err.Error())
+		os.Exit(1)
+	}
 
 	resourceArgs := strings.Split(c.Resource, "/")
 	if len(resourceArgs) != 2 {
@@ -441,7 +505,7 @@ func main() {
 			slog.Error("failed to resolve address", p.Remote, err.Error())
 			os.Exit(1)
 		}
-		state.inOutPort[int(localPort)] = p.Remote
+		state.inOutPort[int(localPort)] = p
 
 		err = state.servers[k].ListenAndServe(addr, state.connectionHandler)
 		if err != nil {

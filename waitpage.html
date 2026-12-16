@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta http-equiv="refresh" content="5">
+<title>503 · Starting</title>
+<style>
+  :root { color-scheme: light dark; --fg: #1f2328; --muted: #656d76; --bg: #f6f8fa; --card: #fff; --line: #d0d7de; --accent: #0969da; }
+  @media (prefers-color-scheme: dark) {
+    :root { --fg: #e6edf3; --muted: #8d96a0; --bg: #0d1117; --card: #161b22; --line: #30363d; --accent: #4493f8; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px;
+         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg); background: var(--bg); }
+  main { width: 100%; max-width: 460px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 28px 32px; }
+  .code { font-size: 13px; font-weight: 600; letter-spacing: .08em; color: var(--accent); margin: 0; }
+  h1 { font-size: 22px; margin: 4px 0 8px; }
+  p { margin: 0 0 20px; color: var(--muted); }
+  dl { display: grid; grid-template-columns: max-content 1fr; align-items: baseline; gap: 6px 16px; margin: 0; padding-top: 16px; border-top: 1px solid var(--line); }
+  dt { color: var(--muted); }
+  dd { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <p class="code">503 STARTING</p>
+  <h1>Waiting to be ready</h1>
+  <p>The app was scaled down while idle and is starting now. This page reloads every 5 seconds.</p>
+  <dl>
+    {{- if .Started}}
+    <dt>Started</dt><dd>{{.Started}} seconds ago</dd>
+    {{- end}}
+    {{- if .Replicas}}
+    <dt>Ready</dt><dd>{{.Ready}}/{{.Replicas}}</dd>
+    {{- end}}
+  </dl>
+</main>
+</body>
+</html>

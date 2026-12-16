@@ -2,6 +2,11 @@ namespace: ci
 replicas: 1
 resource: statefulset/dind
 idle-timeout: 15m
+# Optional, overrides the embedded waitpage.html
+# wait-page-template: /etc/config/waitpage.html
 proxy:
 - local: ":2375"
   remote: dind.ci.svc.cluster.local:2375
+# - local: ":8080"
+#   remote: app.ci.svc.cluster.local:8080
+#   wait-page: true # Browsers get a "self-refreshing" page until the pod is ready
