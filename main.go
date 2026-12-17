@@ -39,6 +39,7 @@ type config struct {
 	IdleTimeout      time.Duration `yaml:"idle-timeout"`
 	WaitPageTemplate string        `yaml:"wait-page-template"`
 	Proxy            []proxyPair   `yaml:"proxy"`
+	Guard            guardConfig   `yaml:"guard"`
 }
 
 type proxyPair struct {
@@ -51,16 +52,18 @@ type proxyPair struct {
 var defaultWaitPage string
 
 type globalState struct {
-	lastServe atomic.Int64
-	active    atomic.Int64
-	readyPods atomic.Int32
-	replicas  atomic.Int32
-	scaledUp  atomic.Int64
-	inOutPort map[int]proxyPair
-	waitPage  *template.Template
-	namespace string
-	group     string
-	name      string
+	lastServe    atomic.Int64
+	active       atomic.Int64
+	readyPods    atomic.Int32
+	replicas     atomic.Int32
+	scaledUp     atomic.Int64
+	inOutPort    map[int]proxyPair
+	waitPage     *template.Template
+	namespace    string
+	group        string
+	name         string
+	podName      string
+	podNamespace string
 
 	client clientset.Interface
 
@@ -182,7 +185,7 @@ func (state *globalState) connectionHandler(clientConn *net.TCPConn, err error) 
 	for t := time.Now(); t.Before(deadline); t = time.Now() {
 		state.touch()
 		// DNS can & will change sometimes, so resolve it each time
-		conn, err := net.DialTimeout("tcp", upstream.Remote, time.Second * time.Duration(10))
+		conn, err := net.DialTimeout("tcp", upstream.Remote, time.Second*time.Duration(10))
 		if err == nil {
 			serverConn = conn.(*net.TCPConn)
 			break
@@ -191,10 +194,10 @@ func (state *globalState) connectionHandler(clientConn *net.TCPConn, err error) 
 		netErr := err.(*net.OpError)
 		switch netErr.Err.Error() {
 		case "connect: connection refused":
-			slog.Error(err.Error(), "temporary", "maybe", "retry", true, "abortInSec", deadline.Unix() - time.Now().Unix())
+			slog.Error(err.Error(), "temporary", "maybe", "retry", true, "abortInSec", deadline.Unix()-time.Now().Unix())
 			time.Sleep(time.Second * time.Duration(5))
 		case "i/o timeout":
-			slog.Error(err.Error(), "temporary", "maybe", "retry", true, "abortInSec", deadline.Unix() - time.Now().Unix())
+			slog.Error(err.Error(), "temporary", "maybe", "retry", true, "abortInSec", deadline.Unix()-time.Now().Unix())
 		default:
 			slog.Error(err.Error())
 			return
@@ -488,6 +491,15 @@ func main() {
 
 	go state.podsScaler(c.IdleTimeout, int32(c.Replicas))
 	go state.statusWatcher()
+
+	if c.Guard.Enabled {
+		state.podName = os.Getenv("POD_NAME")
+		if state.podName == "" {
+			state.podName, _ = os.Hostname()
+		}
+		state.podNamespace = os.Getenv("NAMESPACE")
+		go state.connectionGuard(c.Guard.Linger)
+	}
 
 	state.servers = make([]tcpserver.Server, len(c.Proxy))
 

@@ -4,6 +4,10 @@ resource: statefulset/dind
 idle-timeout: 15m
 # Optional, overrides the embedded waitpage.html
 # wait-page-template: /etc/config/waitpage.html
+# Block evictions of the proxy pod while connections are active
+# guard:
+#   enabled: true
+#   linger: 30s
 proxy:
 - local: ":2375"
   remote: dind.ci.svc.cluster.local:2375

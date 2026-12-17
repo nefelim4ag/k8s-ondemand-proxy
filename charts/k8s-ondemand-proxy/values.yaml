@@ -64,6 +64,10 @@ env:
     valueFrom:
       fieldRef:
         fieldPath: status.podIP
+  POD_NAME:
+    valueFrom:
+      fieldRef:
+        fieldPath: metadata.name
 
 config:
   namespace: "{{ .Release.Namespace }}"
@@ -71,6 +75,10 @@ config:
   idle-timeout: 15m
   resource: statefulset/app
   # wait-page-template: /etc/config/waitpage.html # Custom page path
+  # While there are active connections, block eviction of the proxy pod
+  # guard:
+  #   enabled: true
+  #   linger: 30s # Keep for time X after last connection
   proxy:
   - local: ":1001"
     remote: "app.namespace.svc.cluster.local:1001"

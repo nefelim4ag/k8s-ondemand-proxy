@@ -19,5 +19,7 @@ When a connection comes to ondemand-proxy, it holds it up, while in the backgrou
 When the target app is ready, traffic will be proxied.
 When no traffic comes to the proxy in an idle period, 15 minutes by default, the proxied app will be scaled to 0.
 
+With `guard.enabled`, while there are active connections, the proxy labels its own pod `k8s-ondemand-proxy/busy=true`, which is matched by a `maxUnavailable: 0` PodDisruptionBudget from the chart, so drains can't evict it in the middle of a session.
+
 Example
 [![asciicast](https://asciinema.org/a/ZlIbWm8UQv4yVaOqfm3IzUPoT.svg)](https://asciinema.org/a/ZlIbWm8UQv4yVaOqfm3IzUPoT)
