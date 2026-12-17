@@ -32,11 +32,12 @@ spec:
       initContainers: {{ .Values.initContainers | toPrettyJson }}
       containers:
         - name: {{ .Release.Name }}
-          {{- if (contains "sha256:" .Values.image.tag) }}
-          image: "{{ .Values.image.repository }}@{{ .Values.image.tag }}"
+          {{- $tag := tpl .Values.image.tag $ }}
+          {{- if (contains "sha256:" $tag) }}
+          image: "{{ .Values.image.repository }}@{{ $tag }}"
           imagePullPolicy: IfNotPresent
           {{- else }}
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          image: "{{ .Values.image.repository }}:{{ $tag }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           {{- end }}
           {{- with .Values.command }}
